@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Daily Read">
+<title>Daily Read</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root {
+  --bg: #0f0f0f;
+  --bg2: #171717;
+  --bg3: #1f1f1f;
+  --border: #2a2a2a;
+  --text: #e8e2d9;
+  --text2: #999;
+  --text3: #555;
+  --accent: #c0392b;
+  --accent2: #2471a3;
+  --green: #1e8449;
+  --yellow: #d4ac0d;
+  --sidebar: 270px;
+  --toolbar: 54px;
+  --serif: Georgia, 'Times New Roman', serif;
+  --sans: -apple-system, 'Helvetica Neue', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); font-family: var(--sans); color: var(--text); touch-action: none; }
+
+/* ─── LAYOUT ─────────────────────────────── */
+#app { display: flex; height: 100dvh; width: 100vw; position: relative; }
+
+/* ─── SIDEBAR ────────────────────────────── */
+#sidebar {
+  width: var(--sidebar);
+  background: var(--bg2);
+  display: flex; flex-direction: column;
+  border-right: 1px solid var(--border);
+  flex-shrink: 0;
+  z-index: 200;
+  transition: transform 0.28s cubic-bezier(.4,0,.2,1);
+}
+@media (max-width: 900px) {
+  #sidebar { position: absolute; height: 100%; transform: translateX(calc(-1 * var(--sidebar))); box-shadow: none; }
+  #sidebar.open { transform: translateX(0); box-shadow: 6px 0 32px rgba(0,0,0,0.7); }
+}
+
+.sb-head {
+  padding: 20px 16px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.sb-head h1 { font-family: var(--serif); font-size: 22px; letter-spacing: 0.03em; color: var(--text); }
+.sb-head .sub { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.14em; margin-top: 2px; }
+
+/* Tabs */
+.sb-tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.sb-tab {
+  flex: 1; padding: 10px 4px; text-align: center;
+  font-size: 11px; color: var(--text3); cursor: pointer;
+  border-bottom: 2px solid transparent;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  transition: color 0.15s;
+}
+.sb-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+
+/* Calendar tab */
+#cal-view { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+#cal-view.active { display: flex; }
+.cal-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px 8px; flex-shrink: 0;
+}
+.cal-nav button { background: none; border: none; color: var(--text2); font-size: 18px; cursor: pointer; padding: 4px 8px; }
+.cal-nav .cal-month { font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: 0.04em; }
+.cal-grid-head { display: grid; grid-template-columns: repeat(7, 1fr); padding: 0 8px; flex-shrink: 0; }
+.cal-day-label { text-align: center; font-size: 9px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; padding: 4px 0; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); padding: 4px 8px 8px; gap: 3px; flex-shrink: 0; }
+.cal-cell {
+  aspect-ratio: 1; border-radius: 6px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; cursor: pointer;
+  font-size: 12px; font-weight: 500; color: var(--text2);
+  position: relative; transition: background 0.12s;
+  border: 1.5px solid transparent;
+}
+.cal-cell:hover { background: var(--bg3); }
+.cal-cell.empty { pointer-events: none; }
+.cal-cell.today { border-color: var(--accent); color: var(--text); }
+.cal-cell.has-paper { background: rgba(30,132,73,0.18); color: #5dade2; }
+.cal-cell.has-paper .cal-dot { display: block; }
+.cal-cell.missed { background: rgba(192,57,43,0.12); color: var(--text3); }
+.cal-cell.future { color: var(--text3); opacity: 0.4; pointer-events: none; }
+.cal-cell.selected { border-color: var(--accent2); }
+.cal-dot { display: none; width: 4px; height: 4px; border-radius: 50%; background: var(--green); position: absolute; bottom: 3px; }
+.cal-cell .cal-num { font-size: 12px; line-height: 1; }
+
+/* Calendar legend */
+.cal-legend { display: flex; gap: 12px; padding: 6px 14px 10px; flex-shrink: 0; }
+.leg { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text3); }
+.leg-dot { width: 8px; height: 8px; border-radius: 2px; }
+
+/* Streak */
+.streak-bar { margin: 0 12px 10px; background: var(--bg3); border-radius: 8px; padding: 10px 12px; flex-shrink: 0; }
+.streak-bar .streak-num { font-size: 22px; font-weight: 700; color: var(--yellow); font-family: var(--serif); }
+.streak-bar .streak-label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.1em; }
+.streak-bar .streak-row { display: flex; justify-content: space-between; align-items: flex-end; }
+.streak-bar .streak-miss { font-size: 11px; color: var(--accent); }
+
+/* Library tab */
+#lib-view { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+#lib-view.active { display: flex; }
+#upload-btn {
+  margin: 10px 12px 6px;
+  padding: 11px; background: var(--accent); color: #fff;
+  border: none; border-radius: 7px; font-size: 13px; font-weight: 600;
+  cursor: pointer; display: flex; align-items: center; gap: 8px; justify-content: center;
+  flex-shrink: 0; letter-spacing: 0.02em;
+}
+#upload-btn:active { opacity: 0.82; }
+#file-input { display: none; }
+
+/* Date picker for upload */
+.upload-date-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 12px 8px; flex-shrink: 0;
+}
+.upload-date-row label { font-size: 11px; color: var(--text3); white-space: nowrap; }
+#upload-date-input {
+  flex: 1; background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text); border-radius: 6px; padding: 6px 8px; font-size: 12px;
+  outline: none;
+}
+#upload-date-input:focus { border-color: var(--accent2); }
+
+.lib-label { padding: 6px 14px 4px; font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.1em; flex-shrink: 0; }
+#np-list { flex: 1; overflow-y: auto; padding: 2px 8px 8px; }
+#np-list::-webkit-scrollbar { width: 3px; }
+#np-list::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+.np-item {
+  padding: 9px 10px; border-radius: 6px; cursor: pointer;
+  border-left: 3px solid transparent; margin-bottom: 2px;
+  transition: background 0.12s; position: relative;
+}
+.np-item:hover { background: var(--bg3); }
+.np-item.active { background: var(--bg3); border-left-color: var(--accent); }
+.np-item .np-date-label { font-size: 10px; color: var(--text3); }
+.np-item .np-name { font-size: 13px; color: var(--text); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+.np-item .np-badge { float: right; font-size: 9px; background: rgba(192,57,43,0.2); color: var(--accent); padding: 1px 5px; border-radius: 10px; margin-top: 2px; }
+.np-item .np-del { position: absolute; right: 8px; bottom: 8px; background: none; border: none; color: var(--text3); font-size: 13px; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+.np-item:hover .np-del { opacity: 1; }
+.np-item .np-del:hover { color: #e74c3c; }
+
+/* Storage */
+.storage-strip { padding: 10px 14px; border-top: 1px solid var(--border); flex-shrink: 0; }
+.storage-strip .stor-row { display: flex; justify-content: space-between; font-size: 10px; color: var(--text3); margin-bottom: 5px; }
+.stor-track { height: 3px; background: var(--border); border-radius: 2px; }
+.stor-fill { height: 3px; background: var(--accent2); border-radius: 2px; transition: width 0.5s; }
+.stor-tip { font-size: 10px; color: var(--text3); margin-top: 6px; line-height: 1.5; }
+
+/* ─── MAIN ───────────────────────────────── */
+#main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+
+/* Toolbar */
+#toolbar {
+  height: var(--toolbar); background: var(--bg2); display: flex; align-items: center;
+  padding: 0 8px; gap: 3px; border-bottom: 1px solid var(--border); flex-shrink: 0; z-index: 50;
+}
+.tb-btn {
+  min-width: 36px; height: 36px; border: none; background: none; color: var(--text2);
+  font-size: 17px; border-radius: 6px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.1s, color 0.1s; flex-shrink: 0; padding: 0 4px;
+}
+.tb-btn:hover { background: var(--bg3); color: var(--text); }
+.tb-btn.active { background: var(--bg3); color: var(--accent); }
+.tb-btn:active { opacity: 0.65; }
+.tb-sep { width: 1px; height: 22px; background: var(--border); margin: 0 2px; flex-shrink: 0; }
+.tb-spacer { flex: 1; min-width: 0; }
+#page-ind { font-size: 11px; color: var(--text3); white-space: nowrap; padding: 0 6px; font-variant-numeric: tabular-nums; }
+#zoom-lbl { font-size: 11px; color: var(--text3); min-width: 38px; text-align: center; }
+
+/* Pen palette */
+#pen-palette { display: none; align-items: center; gap: 5px; margin-left: 2px; flex-shrink: 0; }
+.pc-btn { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; flex-shrink: 0; }
+.pc-btn.active { border-color: #fff; }
+#pen-sz { width: 60px; height: 4px; -webkit-appearance: none; background: var(--border); border-radius: 2px; outline: none; }
+#pen-sz::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+
+/* Viewer */
+#viewer { flex: 1; overflow: hidden; position: relative; background: #181818; }
+#scroller { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 20px 14px; gap: 10px; }
+#scroller::-webkit-scrollbar { width: 5px; }
+#scroller::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+
+.page-wrap { position: relative; flex-shrink: 0; box-shadow: 0 4px 28px rgba(0,0,0,0.65); }
+.pdf-canvas { display: block; }
+.ann-canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
+.ann-canvas.draw { pointer-events: all; cursor: crosshair; }
+
+/* Empty state */
+#empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; }
+#empty.hide { display: none; }
+#empty .ei { font-size: 52px; opacity: 0.25; }
+#empty p { font-size: 14px; color: var(--text3); text-align: center; line-height: 1.7; max-width: 240px; }
+
+/* Loading */
+#loading { position: absolute; inset: 0; background: rgba(15,15,15,0.88); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 300; }
+#loading.on { display: flex; }
+.spin { width: 34px; height: 34px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: sp 0.7s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg); } }
+#load-txt { font-size: 13px; color: var(--text2); }
+
+/* Notes panel */
+#notes-panel {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 290px;
+  background: var(--bg2); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  transform: translateX(100%); transition: transform 0.28s cubic-bezier(.4,0,.2,1); z-index: 90;
+}
+#notes-panel.open { transform: translateX(0); }
+.notes-head { padding: 13px 14px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text); display: flex; align-items: center; justify-content: space-between; font-family: var(--serif); }
+#notes-ta { flex: 1; background: var(--bg2); color: var(--text); border: none; padding: 14px; font-size: 14px; line-height: 1.75; resize: none; font-family: var(--sans); outline: none; }
+#notes-ta::placeholder { color: var(--text3); }
+.notes-foot { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+.notes-foot button { flex: 1; padding: 9px; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+#save-note { background: var(--accent); color: #fff; }
+#clr-note { background: var(--bg3); color: var(--text2); }
+
+/* Toast */
+#toast {
+  position: fixed; bottom: 28px; left: 50%;
+  transform: translateX(-50%) translateY(16px);
+  background: var(--bg3); border: 1px solid var(--border); color: var(--text);
+  padding: 9px 18px; border-radius: 20px; font-size: 13px;
+  opacity: 0; transition: all 0.25s; z-index: 999; pointer-events: none; white-space: nowrap;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Persistent storage banner */
+#persist-banner {
+  position: fixed; top: 0; left: 0; right: 0;
+  background: #1a3a1a; border-bottom: 1px solid #2a5a2a;
+  color: #8fdc8f; font-size: 12px; text-align: center; padding: 8px 16px;
+  z-index: 500; display: none;
+}
+#persist-banner.show { display: block; }
+#persist-banner button { background: none; border: 1px solid #8fdc8f; color: #8fdc8f; border-radius: 4px; padding: 2px 10px; font-size: 11px; cursor: pointer; margin-left: 12px; }
+
+/* Overlay for sidebar close on mobile */
+#sb-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 190; }
+#sb-overlay.show { display: block; }
+</style>
+</head>
+<body>
+<div id="persist-banner">
+  📦 Allow persistent storage so your newspapers are never deleted automatically.
+  <button id="persist-btn">Allow Storage</button>
+  <button onclick="document.getElementById('persist-banner').classList.remove('show')" style="margin-left:6px;border-color:#555;color:#555;">Dismiss</button>
+</div>
+
+<div id="app">
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div class="sb-head">
+      <h1>Daily Read</h1>
+      <div class="sub">Your Exam Newspaper Archive</div>
+    </div>
+
+    <div class="sb-tabs">
+      <div class="sb-tab active" data-tab="cal">📅 Calendar</div>
+      <div class="sb-tab" data-tab="lib">📚 Library</div>
+    </div>
+
+    <!-- CALENDAR VIEW -->
+    <div id="cal-view" class="active">
+      <div class="streak-bar">
+        <div class="streak-row">
+          <div>
+            <div class="streak-num" id="streak-num">0</div>
+            <div class="streak-label">Day streak</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:13px;color:var(--text2);" id="total-count">0 papers</div>
+            <div class="streak-miss" id="miss-count">0 missed</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cal-nav">
+        <button id="cal-prev">‹</button>
+        <span class="cal-month" id="cal-month-lbl"></span>
+        <button id="cal-next">›</button>
+      </div>
+      <div class="cal-grid-head">
+        <div class="cal-day-label">S</div><div class="cal-day-label">M</div>
+        <div class="cal-day-label">T</div><div class="cal-day-label">W</div>
+        <div class="cal-day-label">T</div><div class="cal-day-label">F</div>
+        <div class="cal-day-label">S</div>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+      <div class="cal-legend">
+        <div class="leg"><div class="leg-dot" style="background:rgba(30,132,73,0.5)"></div>Uploaded</div>
+        <div class="leg"><div class="leg-dot" style="background:rgba(192,57,43,0.35)"></div>Missed</div>
+        <div class="leg"><div class="leg-dot" style="border:1.5px solid var(--accent)"></div>Today</div>
+      </div>
+      <div style="padding:0 12px 10px;flex:1;overflow-y:auto;" id="cal-day-papers">
+        <div style="font-size:11px;color:var(--text3);text-align:center;padding-top:16px;">Tap a date to see papers</div>
+      </div>
+    </div>
+
+    <!-- LIBRARY VIEW -->
+    <div id="lib-view">
+      <button id="upload-btn">＋ Add Newspaper PDF</button>
+      <input type="file" id="file-input" accept=".pdf" multiple>
+      <div class="upload-date-row">
+        <label>Date:</label>
+        <input type="date" id="upload-date-input">
+      </div>
+      <div class="lib-label">All Papers</div>
+      <div id="np-list"></div>
+      <div class="storage-strip">
+        <div class="stor-row"><span>Storage used</span><span id="stor-lbl">0 MB</span></div>
+        <div class="stor-track"><div class="stor-fill" id="stor-fill" style="width:0%"></div></div>
+        <div class="stor-tip">💡 All data saved on your iPad.<br>Nothing goes to any server.</div>
+      </div>
+    </div>
+  </div>
+  <div id="sb-overlay"></div>
+
+  <!-- MAIN PANEL -->
+  <div id="main">
+    <div id="toolbar">
+      <button class="tb-btn" id="sb-toggle">☰</button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" id="zm-out">−</button>
+      <span id="zoom-lbl">130%</span>
+      <button class="tb-btn" id="zm-in">+</button>
+      <button class="tb-btn" id="zm-fit" title="Fit width">⟷</button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" id="pen-btn" title="Pen (Apple Pencil)">✏️</button>
+      <button class="tb-btn" id="hi-btn" title="Highlight">🖍</button>
+      <button class="tb-btn" id="er-btn" title="Eraser">⌫</button>
+      <div id="pen-palette">
+        <div class="pc-btn active" style="background:#1a3a6b" data-c="#1a3a6b"></div>
+        <div class="pc-btn" style="background:#b5451b" data-c="#b5451b"></div>
+        <div class="pc-btn" style="background:#1a7a3a" data-c="#1a7a3a"></div>
+        <div class="pc-btn" style="background:#7d3c98" data-c="#7d3c98"></div>
+        <div class="pc-btn" style="background:#888" data-c="#888"></div>
+        <input type="range" id="pen-sz" min="1" max="14" value="2" title="Size">
+      </div>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" id="undo-btn" title="Undo">↩</button>
+      <button class="tb-btn" id="clr-ann" title="Clear annotations">🗑</button>
+      <div class="tb-spacer"></div>
+      <span id="page-ind">—</span>
+      <button class="tb-btn" id="notes-btn" title="Notes">📝</button>
+    </div>
+
+    <div id="viewer">
+      <div id="scroller"></div>
+      <div id="empty">
+        <div class="ei">📰</div>
+        <p>Tap a date in the calendar<br>or go to Library to add a newspaper.</p>
+      </div>
+      <div id="loading">
+        <div class="spin"></div>
+        <div id="load-txt">Loading…</div>
+      </div>
+    </div>
+
+    <div id="notes-panel">
+      <div class="notes-head">
+        <span>📝 Notes</span>
+        <button class="tb-btn" id="notes-close" style="width:28px;height:28px;font-size:13px;">✕</button>
+      </div>
+      <textarea id="notes-ta" placeholder="Write notes for this newspaper…&#10;&#10;Works with Apple Pencil Scribble or keyboard.&#10;&#10;Notes are saved per newspaper."></textarea>
+      <div class="notes-foot">
+        <button id="save-note">Save Notes</button>
+        <button id="clr-note">Clear</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── IndexedDB ─────────────────────────────────────────────────────────
+const DB_NAME = 'DailyReadV2', DB_VER = 1;
+let db;
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, DB_VER);
+    r.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('papers')) d.createObjectStore('papers', {keyPath:'id'});
+      if (!d.objectStoreNames.contains('annots')) d.createObjectStore('annots', {keyPath:'id'});
+      if (!d.objectStoreNames.contains('notes')) d.createObjectStore('notes', {keyPath:'id'});
+    };
+    r.onsuccess = e => { db = e.target.result; res(); };
+    r.onerror = () => rej(r.error);
+  });
+}
+const tx = (store, mode='readonly') => db.transaction(store, mode).objectStore(store);
+const dbPut = (store, obj) => new Promise((res,rej) => { const r = tx(store,'readwrite').put(obj); r.onsuccess=res; r.onerror=()=>rej(r.error); });
+const dbGet = (store, key) => new Promise((res,rej) => { const r = tx(store).get(key); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+const dbAll = (store) => new Promise((res,rej) => { const r = tx(store).getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+const dbDel = (store, key) => new Promise((res,rej) => { const r = tx(store,'readwrite').delete(key); r.onsuccess=res; r.onerror=()=>rej(r.error); });
+
+// ── Persistent storage request ────────────────────────────────────────
+async function requestPersistent() {
+  if (navigator.storage && navigator.storage.persist) {
+    const already = await navigator.storage.persisted();
+    if (!already) {
+      document.getElementById('persist-banner').classList.add('show');
+    }
+  }
+}
+document.getElementById('persist-btn').addEventListener('click', async () => {
+  const granted = await navigator.storage.persist();
+  document.getElementById('persist-banner').classList.remove('show');
+  toast(granted ? '✅ Persistent storage granted — your data is safe!' : '⚠️ Not granted — data may be cleared if storage is full.');
+});
+
+// ── State ─────────────────────────────────────────────────────────────
+let papers = [];          // [{id, name, date, size, hasNotes}]
+let currentId = null;
+let pdfDoc = null;
+let zoom = 1.3;
+let tool = null;          // 'pen'|'hi'|'er'|null
+let penColor = '#1a3a6b';
+let penSize = 2;
+let annots = {};          // annots[id][page] = [strokes]
+let undoStack = [];
+let pageCanvases = {};
+let pageAnnCanvases = {};
+let activeDraw = null;
+let calMonth, calYear;
+
+// ── DOM ───────────────────────────────────────────────────────────────
+const sidebar   = document.getElementById('sidebar');
+const sbOverlay = document.getElementById('sb-overlay');
+const fileInput = document.getElementById('file-input');
+const npList    = document.getElementById('np-list');
+const scroller  = document.getElementById('scroller');
+const emptyEl   = document.getElementById('empty');
+const loadingEl = document.getElementById('loading');
+const loadTxt   = document.getElementById('load-txt');
+const pageInd   = document.getElementById('page-ind');
+const zoomLbl   = document.getElementById('zoom-lbl');
+const notesPanel= document.getElementById('notes-panel');
+const notesTA   = document.getElementById('notes-ta');
+const penPalette= document.getElementById('pen-palette');
+const calGrid   = document.getElementById('cal-grid');
+const calMonthLbl=document.getElementById('cal-month-lbl');
+const calDayPapers=document.getElementById('cal-day-papers');
+const storLbl   = document.getElementById('stor-lbl');
+const storFill  = document.getElementById('stor-fill');
+
+// ── Init ──────────────────────────────────────────────────────────────
+(async () => {
+  await openDB();
+  await requestPersistent();
+  papers = await dbAll('papers');
+  papers.sort((a,b) => b.date.localeCompare(a.date));
+  const now = new Date();
+  calMonth = now.getMonth(); calYear = now.getFullYear();
+  renderLibrary();
+  renderCalendar();
+  updateStats();
+  updateStorage();
+  // Set today as default upload date
+  document.getElementById('upload-date-input').value = toISODate(new Date());
+})();
+
+function toISODate(d) {
+  return d.toISOString().slice(0,10);
+}
+function formatDisplayDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso + 'T00:00:00');
+  return d.toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short', year:'numeric'});
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────
+document.querySelectorAll('.sb-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.sb-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const which = tab.dataset.tab;
+    document.getElementById('cal-view').classList.toggle('active', which === 'cal');
+    document.getElementById('lib-view').classList.toggle('active', which === 'lib');
+  });
+});
+
+// ── Library ───────────────────────────────────────────────────────────
+function renderLibrary() {
+  npList.innerHTML = '';
+  if (!papers.length) {
+    npList.innerHTML = '<div style="padding:18px;color:var(--text3);font-size:12px;text-align:center;">No newspapers yet.<br>Tap ＋ to add one.</div>';
+    return;
+  }
+  papers.forEach(np => {
+    const d = document.createElement('div');
+    d.className = 'np-item' + (np.id === currentId ? ' active' : '');
+    d.innerHTML = `
+      <div class="np-date-label">${formatDisplayDate(np.date)}</div>
+      <div class="np-name">${escHtml(np.name)}${np.hasNotes ? ' <span style="font-size:9px;color:var(--accent2)">✎</span>' : ''}</div>
+      <button class="np-del" data-id="${np.id}" title="Delete">✕</button>
+    `;
+    d.addEventListener('click', e => {
+      if (e.target.classList.contains('np-del')) return;
+      openPaper(np.id);
+      closeSidebarMobile();
+    });
+    d.querySelector('.np-del').addEventListener('click', e => { e.stopPropagation(); deletePaper(np.id); });
+    npList.appendChild(d);
+  });
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Calendar ──────────────────────────────────────────────────────────
+function renderCalendar() {
+  const now = new Date();
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  calMonthLbl.textContent = `${monthNames[calMonth]} ${calYear}`;
+
+  const daysInMonth = new Date(calYear, calMonth+1, 0).getDate();
+  const firstDay = new Date(calYear, calMonth, 1).getDay();
+  const todayISO = toISODate(now);
+
+  // Build set of dates that have papers
+  const hasPaper = new Set(papers.map(p => p.date));
+
+  calGrid.innerHTML = '';
+
+  // Blank cells before first day
+  for (let i = 0; i < firstDay; i++) {
+    const c = document.createElement('div');
+    c.className = 'cal-cell empty';
+    calGrid.appendChild(c);
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const isToday = iso === todayISO;
+    const isFuture = iso > todayISO;
+    const has = hasPaper.has(iso);
+    // Missed = past weekday without paper (check Mon-Sat for newspaper days)
+    const dayOfWeek = new Date(iso + 'T00:00:00').getDay();
+    const isMissed = !has && !isFuture && !isToday && dayOfWeek !== 0; // not Sunday
+
+    const c = document.createElement('div');
+    c.className = 'cal-cell';
+    if (isToday) c.classList.add('today');
+    else if (isFuture) c.classList.add('future');
+    else if (has) c.classList.add('has-paper');
+    else if (isMissed) c.classList.add('missed');
+
+    c.innerHTML = `<span class="cal-num">${d}</span><span class="cal-dot"></span>`;
+    c.addEventListener('click', () => showCalDay(iso, has));
+    calGrid.appendChild(c);
+  }
+}
+
+function showCalDay(iso, has) {
+  // Highlight selected
+  document.querySelectorAll('.cal-cell').forEach(c => c.classList.remove('selected'));
+  // Find cell by matching date
+  const day = parseInt(iso.split('-')[2]);
+  const cells = calGrid.querySelectorAll('.cal-cell:not(.empty)');
+  if (cells[day-1]) cells[day-1].classList.add('selected');
+
+  const dayPapers = papers.filter(p => p.date === iso);
+  const displayDate = formatDisplayDate(iso);
+
+  if (!dayPapers.length) {
+    calDayPapers.innerHTML = `
+      <div style="font-size:12px;color:var(--text3);padding:12px 0;">
+        <strong style="color:var(--text);display:block;margin-bottom:6px;">${displayDate}</strong>
+        No newspaper for this day.
+        <div style="margin-top:8px;">
+          <button onclick="quickUploadDate('${iso}')" style="background:var(--accent);color:#fff;border:none;border-radius:5px;padding:6px 12px;font-size:11px;cursor:pointer;">＋ Add for this day</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  calDayPapers.innerHTML = `<div style="font-size:12px;color:var(--text3);margin-bottom:8px;"><strong style="color:var(--text);">${displayDate}</strong></div>`;
+  dayPapers.forEach(np => {
+    const btn = document.createElement('div');
+    btn.style.cssText = 'background:var(--bg3);border-radius:6px;padding:8px 10px;margin-bottom:5px;cursor:pointer;font-size:12px;color:var(--text);border-left:3px solid var(--accent2);';
+    btn.textContent = np.name;
+    btn.addEventListener('click', () => { openPaper(np.id); closeSidebarMobile(); });
+    calDayPapers.appendChild(btn);
+  });
+}
+
+function quickUploadDate(iso) {
+  document.getElementById('upload-date-input').value = iso;
+  // Switch to library tab
+  document.querySelector('.sb-tab[data-tab="lib"]').click();
+  fileInput.click();
+}
+window.quickUploadDate = quickUploadDate;
+
+function updateStats() {
+  const now = new Date();
+  const todayISO = toISODate(now);
+  const hasPaper = new Set(papers.map(p => p.date));
+
+  // Streak: consecutive days back from today that have a paper
+  let streak = 0;
+  let check = new Date(now);
+  for (let i = 0; i < 365; i++) {
+    const iso = toISODate(check);
+    if (hasPaper.has(iso)) streak++;
+    else if (iso <= todayISO) break;
+    check.setDate(check.getDate() - 1);
+  }
+
+  // Missed: past non-Sunday days without paper, in past 30 days
+  let missed = 0;
+  const d30 = new Date(now);
+  d30.setDate(d30.getDate() - 30);
+  for (let d = new Date(d30); d < now; d.setDate(d.getDate()+1)) {
+    const iso = toISODate(d);
+    if (d.getDay() !== 0 && !hasPaper.has(iso)) missed++;
+  }
+
+  document.getElementById('streak-num').textContent = streak;
+  document.getElementById('total-count').textContent = papers.length + ' paper' + (papers.length !== 1 ? 's' : '');
+  document.getElementById('miss-count').textContent = missed + ' missed (30d)';
+}
+
+document.getElementById('cal-prev').addEventListener('click', () => {
+  calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; }
+  renderCalendar();
+});
+document.getElementById('cal-next').addEventListener('click', () => {
+  calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; }
+  renderCalendar();
+});
+
+// ── Upload ────────────────────────────────────────────────────────────
+document.getElementById('upload-btn').addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', async e => {
+  const files = Array.from(e.target.files);
+  const dateVal = document.getElementById('upload-date-input').value;
+  if (!dateVal) { toast('Please set a date before uploading.'); return; }
+
+  for (const file of files) {
+    if (!file.name.toLowerCase().endsWith('.pdf')) continue;
+    showLoad(`Saving ${file.name}…`);
+    const buf = await file.arrayBuffer();
+    const data = new Uint8Array(buf);
+    const id = 'np_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
+    const np = { id, name: cleanName(file.name), date: dateVal, data, size: data.byteLength, hasNotes: false };
+    await dbPut('papers', np);
+    // Store metadata separately (without data) in papers array
+    papers.unshift({ id, name: np.name, date: dateVal, size: data.byteLength, hasNotes: false });
+  }
+  papers.sort((a,b) => b.date.localeCompare(a.date));
+  renderLibrary();
+  renderCalendar();
+  updateStats();
+  updateStorage();
+  hideLoad();
+  toast('Newspaper saved ✓');
+  fileInput.value = '';
+});
+
+function cleanName(f) { return f.replace(/\.pdf$/i,'').replace(/[-_]/g,' ').trim(); }
+
+// ── Delete ────────────────────────────────────────────────────────────
+async function deletePaper(id) {
+  if (!confirm('Delete this newspaper and its notes?')) return;
+  await dbDel('papers', id);
+  await dbDel('annots', id);
+  await dbDel('notes', id);
+  papers = papers.filter(p => p.id !== id);
+  if (currentId === id) { currentId = null; pdfDoc = null; scroller.innerHTML = ''; emptyEl.classList.remove('hide'); pageInd.textContent = '—'; }
+  renderLibrary();
+  renderCalendar();
+  updateStats();
+  updateStorage();
+  toast('Deleted');
+}
+
+// ── Open Paper ────────────────────────────────────────────────────────
+async function openPaper(id) {
+  if (currentId === id) return;
+  currentId = id;
+  renderLibrary();
+  showLoad('Opening…');
+  emptyEl.classList.add('hide');
+  scroller.innerHTML = '';
+  pageCanvases = {}; pageAnnCanvases = {}; undoStack = [];
+
+  const rec = await dbGet('papers', id); // full record with data
+  if (!rec) { hideLoad(); return; }
+
+  const storedA = await dbGet('annots', id);
+  annots[id] = storedA ? storedA.pages : {};
+
+  const storedN = await dbGet('notes', id);
+  notesTA.value = storedN ? storedN.text : '';
+
+  try {
+    pdfDoc = await pdfjsLib.getDocument({ data: rec.data }).promise;
+    await renderPages();
+  } catch(err) { console.error(err); toast('Error opening PDF'); }
+  hideLoad();
+}
+
+// ── Render Pages ──────────────────────────────────────────────────────
+async function renderPages() {
+  if (!pdfDoc) return;
+  scroller.innerHTML = '';
+  pageCanvases = {}; pageAnnCanvases = {};
+  pageInd.textContent = `1 / ${pdfDoc.numPages}`;
+
+  for (let p = 1; p <= pdfDoc.numPages; p++) {
+    const page = await pdfDoc.getPage(p);
+    const vp = page.getViewport({ scale: zoom });
+
+    const wrap = document.createElement('div');
+    wrap.className = 'page-wrap';
+    wrap.dataset.page = p;
+    wrap.style.cssText = `width:${vp.width}px;height:${vp.height}px;`;
+
+    const cv = document.createElement('canvas');
+    cv.className = 'pdf-canvas';
+    cv.width = vp.width; cv.height = vp.height;
+    wrap.appendChild(cv);
+
+    const ac = document.createElement('canvas');
+    ac.className = 'ann-canvas' + (tool ? ' draw' : '');
+    ac.width = vp.width; ac.height = vp.height;
+    ac.style.cssText = `width:${vp.width}px;height:${vp.height}px;`;
+    wrap.appendChild(ac);
+
+    scroller.appendChild(wrap);
+    pageCanvases[p] = cv;
+    pageAnnCanvases[p] = ac;
+
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    redraw(p);
+    setupDraw(ac, p);
+  }
+  setupScroll();
+}
+
+// ── Scroll indicator ──────────────────────────────────────────────────
+function setupScroll() {
+  const obs = new IntersectionObserver(entries => {
+    let best = null;
+    entries.forEach(e => { if (e.isIntersecting && (!best || e.intersectionRatio > best.r)) best = {p: +e.target.dataset.page, r: e.intersectionRatio}; });
+    if (best) pageInd.textContent = `${best.p} / ${pdfDoc.numPages}`;
+  }, { root: scroller, threshold: 0.3 });
+  scroller.querySelectorAll('.page-wrap').forEach(w => obs.observe(w));
+}
+
+// ── Drawing ───────────────────────────────────────────────────────────
+function setupDraw(canvas, pNum) {
+  canvas.addEventListener('pointerdown', e => startDraw(e, canvas, pNum));
+  canvas.addEventListener('pointermove', e => moveDraw(e, canvas, pNum));
+  canvas.addEventListener('pointerup',   e => endDraw(e, canvas, pNum));
+  canvas.addEventListener('pointercancel', e => endDraw(e, canvas, pNum));
+  canvas.addEventListener('pointerleave',  e => endDraw(e, canvas, pNum));
+  canvas.addEventListener('touchstart', e => { if (tool) e.preventDefault(); }, {passive:false});
+  canvas.addEventListener('touchmove',  e => { if (tool) e.preventDefault(); }, {passive:false});
+}
+
+function getXY(e, c) {
+  const r = c.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * (c.width/r.width), y: (e.clientY - r.top) * (c.height/r.height) };
+}
+
+function startDraw(e, c, p) {
+  if (!tool) return;
+  if (e.pointerType === 'touch') { c.classList.remove('draw'); return; } // finger = scroll
+  e.preventDefault();
+  c.setPointerCapture(e.pointerId);
+  const pt = getXY(e, c);
+  activeDraw = { pNum: p, type: tool, color: penColor, size: tool === 'hi' ? penSize*5 : penSize, points: [pt] };
+}
+
+function moveDraw(e, c, p) {
+  if (!activeDraw || activeDraw.pNum !== p || e.pointerType === 'touch') return;
+  const pt = getXY(e, c);
+  activeDraw.points.push(pt);
+  const ctx = c.getContext('2d');
+  const pts = activeDraw.points;
+
+  if (activeDraw.type === 'er') {
+    ctx.clearRect(pt.x-14, pt.y-14, 28, 28);
+    return;
+  }
+  ctx.lineWidth = activeDraw.size;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (activeDraw.type === 'hi') {
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.strokeStyle = 'rgba(255,210,0,0.45)';
+  } else {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = activeDraw.color;
+  }
+  if (pts.length > 2) {
+    const prev = pts[pts.length-2], cur = pts[pts.length-1];
+    const mid = {x:(prev.x+cur.x)/2, y:(prev.y+cur.y)/2};
+    ctx.quadraticCurveTo(prev.x, prev.y, mid.x, mid.y);
+    ctx.stroke(); ctx.beginPath(); ctx.moveTo(mid.x, mid.y);
+  } else {
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+  }
+}
+
+function endDraw(e, c, p) {
+  if (!activeDraw || activeDraw.pNum !== p || e.pointerType === 'touch') return;
+  const ctx = c.getContext('2d');
+  ctx.globalCompositeOperation = 'source-over';
+  if (activeDraw.type !== 'er' && activeDraw.points.length >= 1) {
+    if (!annots[currentId]) annots[currentId] = {};
+    if (!annots[currentId][p]) annots[currentId][p] = [];
+    annots[currentId][p].push({ type: activeDraw.type, color: activeDraw.color, size: activeDraw.size, points: activeDraw.points });
+    undoStack.push({ p, i: annots[currentId][p].length-1 });
+    saveAnnots();
+  } else if (activeDraw.type === 'er') saveAnnots();
+  activeDraw = null;
+}
+
+function redraw(p) {
+  const c = pageAnnCanvases[p]; if (!c) return;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0,0,c.width,c.height);
+  const strokes = (annots[currentId]||{})[p]||[];
+  strokes.forEach(s => {
+    if (!s.points?.length) return;
+    ctx.beginPath();
+    ctx.moveTo(s.points[0].x, s.points[0].y);
+    ctx.lineWidth = s.size; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (s.type === 'hi') { ctx.globalCompositeOperation = 'multiply'; ctx.strokeStyle = 'rgba(255,210,0,0.45)'; }
+    else { ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = s.color; }
+    for (let i = 1; i < s.points.length; i++) {
+      if (i < s.points.length-1) {
+        const mid = {x:(s.points[i].x+s.points[i+1].x)/2, y:(s.points[i].y+s.points[i+1].y)/2};
+        ctx.quadraticCurveTo(s.points[i].x, s.points[i].y, mid.x, mid.y);
+      } else ctx.lineTo(s.points[i].x, s.points[i].y);
+    }
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+  });
+}
+
+async function saveAnnots() {
+  if (!currentId) return;
+  await dbPut('annots', { id: currentId, pages: annots[currentId]||{} });
+}
+
+// ── Tool buttons ──────────────────────────────────────────────────────
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('.ann-canvas').forEach(c => c.classList.toggle('draw', !!t));
+  penPalette.style.display = (t === 'pen' || t === 'hi') ? 'flex' : 'none';
+  document.getElementById('pen-btn').classList.toggle('active', t === 'pen');
+  document.getElementById('hi-btn').classList.toggle('active', t === 'hi');
+  document.getElementById('er-btn').classList.toggle('active', t === 'er');
+}
+
+document.getElementById('pen-btn').addEventListener('click', () => setTool(tool === 'pen' ? null : 'pen'));
+document.getElementById('hi-btn').addEventListener('click', () => setTool(tool === 'hi' ? null : 'hi'));
+document.getElementById('er-btn').addEventListener('click', () => setTool(tool === 'er' ? null : 'er'));
+
+document.querySelectorAll('.pc-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.pc-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    penColor = b.dataset.c;
+  });
+});
+document.getElementById('pen-sz').addEventListener('input', e => { penSize = +e.target.value; });
+
+document.getElementById('undo-btn').addEventListener('click', () => {
+  if (!currentId || !undoStack.length) { toast('Nothing to undo'); return; }
+  const last = undoStack.pop();
+  const pa = (annots[currentId]||{})[last.p]||[];
+  pa.splice(last.i, 1);
+  if (annots[currentId]) annots[currentId][last.p] = pa;
+  redraw(last.p);
+  saveAnnots();
+  toast('Undone');
+});
+
+document.getElementById('clr-ann').addEventListener('click', () => {
+  if (!currentId) return;
+  if (!confirm('Clear all annotations for this newspaper?')) return;
+  annots[currentId] = {};
+  Object.keys(pageAnnCanvases).forEach(p => {
+    const c = pageAnnCanvases[p]; if (c) c.getContext('2d').clearRect(0,0,c.width,c.height);
+  });
+  undoStack = [];
+  saveAnnots();
+  toast('Annotations cleared');
+});
+
+// ── Zoom ──────────────────────────────────────────────────────────────
+function setZoom(z) {
+  zoom = Math.max(0.5, Math.min(4, z));
+  zoomLbl.textContent = Math.round(zoom*100) + '%';
+}
+document.getElementById('zm-in').addEventListener('click', () => { setZoom(zoom+0.15); rerender(); });
+document.getElementById('zm-out').addEventListener('click', () => { setZoom(zoom-0.15); rerender(); });
+document.getElementById('zm-fit').addEventListener('click', () => {
+  if (!pdfDoc) return;
+  pdfDoc.getPage(1).then(page => {
+    const vp = page.getViewport({scale:1});
+    setZoom((scroller.clientWidth - 28) / vp.width);
+    rerender();
+  });
+});
+
+function rerender() {
+  if (!pdfDoc) return;
+  const ratio = scroller.scrollTop / (scroller.scrollHeight || 1);
+  showLoad('Re-rendering…');
+  renderPages().then(() => { scroller.scrollTop = ratio * scroller.scrollHeight; hideLoad(); });
+}
+setZoom(1.3);
+
+// ── Pinch to zoom ─────────────────────────────────────────────────────
+let pinchStart = null, pinchZoom = null;
+scroller.addEventListener('touchstart', e => {
+  if (e.touches.length === 2) {
+    pinchStart = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+    pinchZoom = zoom;
+  }
+}, {passive:true});
+scroller.addEventListener('touchmove', e => {
+  if (e.touches.length === 2 && pinchStart) {
+    const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+    setZoom(pinchZoom * d/pinchStart);
+    zoomLbl.textContent = Math.round(zoom*100)+'%';
+  }
+}, {passive:true});
+scroller.addEventListener('touchend', e => { if (pinchStart && e.touches.length < 2) { pinchStart = null; rerender(); } }, {passive:true});
+
+// ── Notes ─────────────────────────────────────────────────────────────
+document.getElementById('notes-btn').addEventListener('click', () => notesPanel.classList.toggle('open'));
+document.getElementById('notes-close').addEventListener('click', () => notesPanel.classList.remove('open'));
+document.getElementById('save-note').addEventListener('click', async () => {
+  if (!currentId) { toast('Open a newspaper first'); return; }
+  await dbPut('notes', { id: currentId, text: notesTA.value });
+  const np = papers.find(p => p.id === currentId);
+  if (np) {
+    np.hasNotes = notesTA.value.trim().length > 0;
+    // Update metadata in DB (need full record)
+    const full = await dbGet('papers', currentId);
+    if (full) { full.hasNotes = np.hasNotes; await dbPut('papers', full); }
+  }
+  renderLibrary();
+  toast('Notes saved ✓');
+});
+document.getElementById('clr-note').addEventListener('click', () => { if (confirm('Clear notes?')) notesTA.value = ''; });
+
+// ── Sidebar ───────────────────────────────────────────────────────────
+document.getElementById('sb-toggle').addEventListener('click', () => {
+  if (window.innerWidth <= 900) {
+    sidebar.classList.toggle('open');
+    sbOverlay.classList.toggle('show', sidebar.classList.contains('open'));
+  } else {
+    sidebar.style.display = sidebar.style.display === 'none' ? '' : 'none';
+  }
+});
+sbOverlay.addEventListener('click', closeSidebarMobile);
+function closeSidebarMobile() {
+  sidebar.classList.remove('open');
+  sbOverlay.classList.remove('show');
+}
+
+// ── Storage ───────────────────────────────────────────────────────────
+async function updateStorage() {
+  const all = await dbAll('papers');
+  const bytes = all.reduce((s,p) => s + (p.size||0), 0);
+  const mb = (bytes/1024/1024).toFixed(0);
+  const gb = (bytes/1024/1024/1024).toFixed(2);
+  storLbl.textContent = bytes > 1e9 ? `${gb} GB` : `${mb} MB`;
+  storFill.style.width = Math.min(100, (bytes/(5*1024*1024*1024))*100) + '%';
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────
+function showLoad(msg) { loadTxt.textContent = msg||'Loading…'; loadingEl.classList.add('on'); }
+function hideLoad() { loadingEl.classList.remove('on'); }
+
+let toastT;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2200);
+}
+</script>
+</body>
+</html>
